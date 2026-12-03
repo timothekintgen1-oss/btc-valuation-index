@@ -96,6 +96,29 @@ test('weekly backtest: plain DCA at a constant price returns ×1', () => {
   near(res[0].vals.at(-1), 1, 1e-12);
 });
 
+test('quantum discount matches the TradingView script (expected values from an independent port)', () => {
+  const s = C.quantumSettings({}), t = C.yearsOf(C.msOf('2026-12-02'));
+  near(C.quantumLgd(s), 0.66, 1e-12);                       // 40 % × 90 % + 60 % × 50 %
+  const m = C.quantumMain(t, s);
+  near(m.D, 0.17721119831534843, 1e-12); near(m.p, 0.13787713984883643, 1e-12); assert.equal(m.uRem, 4);
+  near(C.quantumFast(t, s).D, 0.6663909757816506, 1e-12);
+  near(C.quantumSlow(t, s).D, 0.0953238867, 1e-6);
+  // Edwards as published: mean of F(t+1), F(t+2), F(t+3) on his curve, no LGD, no residual
+  near(C.quantumQd(2026.0, 'fast', true, 1, 0, s).D, (0.02 + 0.21 + 0.36) / 3, 1e-12);
+  // once every upgrade scenario is complete, only the residual is left
+  const done = C.quantumMain(t, C.quantumSettings({ started: true, startDate: '2020-01-01' }));
+  assert.equal(done.D, 0.1); assert.equal(done.uRem, 0);
+  // the script's checkpoints for its curves
+  near(C.qdayCdf('central', 2036.0), 0.50, 1e-12);
+  near(C.qdayCdf('central', 2070), 0.94, 1e-12);
+  near(C.qdayCdf('slow', 2036.2), 0.385, 1e-3); near(C.qdayCdf('slow', 2041.2), 0.605, 1e-3);
+  near(C.quantumMedianQday('central', t), 2036.04, 0.01);
+  const info = C.quantumInfo(C.msOf('2026-12-02'), 58913.25, s);
+  near(info.disc[0] / info.raw[0], 1 - m.D, 1e-12);
+  assert.equal(info.position, 'below Q1%');
+  assert.equal(C.quantumInfo(C.msOf('2026-12-02'), 58913.25, C.quantumSettings({ on: false })).mult, 1);
+});
+
 test('correlation and cycles', () => {
   const a = Array.from({ length: 100 }, (_, i) => i);
   near(C.corr(a, a), 1, 1e-12);

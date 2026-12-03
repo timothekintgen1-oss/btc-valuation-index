@@ -81,9 +81,31 @@
     <div class="title">ASYMMETRIC TAIL CURVATURE · QUANTILE RAINBOW</div>
     <div class="lead">The price model of the SDCA app (RAQQR, Cowen 2026): the 1 % to 99 % quantiles of log price are quadratic curves in log time, with more curvature in the upper tail — tops get flatter each cycle. Bands use the published full-sample coefficients, so past bands were drawn with hindsight; after the last close the curves are only extended, not forecast.</div>
     <div class="tiles" id="rbStats"></div>
+    <div class="rchips">
+      <label class="rchip z" style="color:#c084fc;border-color:#c084fc"><input type="checkbox" id="qOn">QUANTUM DISCOUNT</label>
+      <label class="rchip z" style="color:#8a9ab8;border-color:#3a4a68"><input type="checkbox" id="qRaw">RAW FAN</label>
+      <label class="rchip z" style="color:#ef9a9a;border-color:#ef5350"><input type="checkbox" id="qScen">FAST / SLOW SCENARIOS</label>
+      <label class="rchip z" style="color:#ffb74d;border-color:#ff9800"><input type="checkbox" id="qDisloc">Q1 DISLOCATION FLOORS</label>
+    </div>
+    <div class="chtitle" id="rbTitle" style="margin:4px 0 10px"></div>
     <div class="zbar"><div class="zbtns" id="rbRange"><button data-r="all" class="on">ALL → 2030</button><button data-r="hist">HISTORY</button><button data-r="2017">2017 →</button><button data-r="2022">2022 →</button><button data-r="now">±2 YEARS</button></div><div class="leg" id="rbLegend"></div></div>
     <div style="position:relative;height:520px;margin-top:10px"><canvas id="rbChart"></canvas></div>
     <div class="zhint" style="margin-top:8px">Drag to zoom · Shift+drag to pan · double-click to reset</div>
+  </div>
+
+  <div class="card">
+    <div class="title">QUANTUM DISCOUNT</div>
+    <div class="lead">Port of the TradingView script “BTC AQM + Quantum Discount v2” (Dec 2026 inputs). The whole fan is shifted down by D: P_observed = (1 − D) × P_model. D averages, over upgrade-and-migration durations, the chance that a quantum computer able to break Bitcoin keys (“Q-Day”) arrives before the upgrade is done, times the loss if it does (LGD), plus a residual loss otherwise (dormant exposed coins).</div>
+    <div class="grid2">
+      <div><div class="sec">The script's info table · last close</div><div class="twrap" style="margin:0"><table class="tbl" id="qTable"></table></div></div>
+      <div>
+        <details class="qset" open><summary>SETTINGS · SAME INPUTS AS THE SCRIPT</summary>
+          <div class="fields" id="qFields" style="margin-top:12px"></div>
+          <button class="btn" id="qReset">Reset to the script's defaults</button>
+        </details>
+      </div>
+    </div>
+    <div class="note">Every probability here is the script author's assumption (a synthesis of Q-Day estimates, Edwards' vendor roadmaps, the GRI 2025 expert survey), not market data. The residual makes D at least 10 % on every date, so with “apply to historical bars” the whole past fan moves down too. The discount is a uniform shift: it lowers every band by the same percentage and does not change their shape. The SDCA model and its price pillar keep the raw fan, as in your teacher's app. The dislocation floors are Cowen's deepest <b>intraday</b> breaks below Q1 (FTX −7.35 %, COVID −17.4 %, 2015 −22.6 %, 2010 −34.6 %); on daily closes the past breaks were much smaller, which makes the current one stand out.</div>
   </div>
   <div class="card">
     <div class="sec">Price of each quantile, today and at the end of each year (model extension)</div>

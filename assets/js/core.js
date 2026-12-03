@@ -210,6 +210,91 @@ export function rainbowBand(ms, price) {
   return { ...RAINBOW_BANDS[5], idx: 5 };
 }
 
+// ── Quantum discount on the RAQQR fan ────────────────────────────────────
+// Port of the TradingView script "BTC AQM + Quantum Discount v2" (Dec 2026 inputs):
+//   P_observed = (1 − D) · P_model, a uniform log shift of the whole fan, with
+//   D(t) = mean over upgrade durations u in [uMin, uMax] of p_u·LGD + (1 − p_u)·Residual
+//   p_u  = P(Q-Day before the upgrade completes | no Q-Day yet).
+// Every number below is that script's assumption, not data.
+export const QUANTUM = {
+  MS_YEAR: 365.2425 * 86400000,
+  // Central synthesis: cumulative P(Q-Day) by the end of year Y, stored at Jan 1 of Y+1
+  CY: [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035, 2036, 2037, 2038, 2039, 2041, 2046, 2051],
+  CP: [0, 0.005, 0.015, 0.04, 0.08, 0.14, 0.20, 0.27, 0.34, 0.42, 0.50, 0.56, 0.62, 0.67, 0.75, 0.88, 0.94],
+  // Fast stress case: Edwards' vendor-roadmap curve (Feb 2026)
+  EY: [2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035],
+  EP: [0, 0.02, 0.21, 0.36, 0.61, 0.78, 0.85, 0.93, 0.99, 1.0],
+  // Slow case: GRI 2025 expert survey as a lognormal from the survey date
+  GRI_T0: 2026.2, LN_MU: 2.5148, LN_SIG: 0.7257,
+  DEFAULTS: { on: true, method: 'refined', timeline: 'central', custShift: 0, uMin: 2, uMax: 6, started: false,
+    startDate: '2027-01-01', cond: true, pFast: 40, lgdFast: 90, lgdSlow: 50, frozen: false, res: 10, resFrozen: 5,
+    applyHist: true, showRaw: true, showScen: true, showDisloc: false },
+  // Deepest intraday dislocations below the Q1 rail cited by Cowen (2026, sec. 12)
+  DISLOCATIONS: [['FTX 2022', 0.0735], ['COVID 2020', 0.174], ['2015', 0.226], ['2010', 0.346]],
+  TIMELINES: { central: 'Central synthesis (Dec 2026)', fast: 'Fast: Edwards vendor roadmaps (Feb 2026)',
+    slow: 'Slow: GRI 2025 expert survey (lognormal)', custom: 'Custom: central curve shifted' },
+};
+export const quantumSettings = s => ({ ...QUANTUM.DEFAULTS, ...(s || {}) });
+export const yearsOf = ms => 1970 + ms / QUANTUM.MS_YEAR;
+export const msOfYears = y => Math.trunc((y - 1970) * QUANTUM.MS_YEAR);
+const normCdf = z => 0.5 * (1 + erf(z / Math.SQRT2));
+function interpYear(xs, ps, y) {
+  const n = xs.length;
+  if (y >= xs[n - 1]) return ps[n - 1];
+  if (y <= xs[0]) return ps[0];
+  for (let i = 0; i < n - 1; i++) if (y < xs[i + 1]) return ps[i] + (y - xs[i]) / (xs[i + 1] - xs[i]) * (ps[i + 1] - ps[i]);
+  return ps[n - 1];
+}
+// Cumulative P(Q-Day for secp256k1) by decimal year y
+export function qdayCdf(timeline, y, custShift = 0) {
+  const Q = QUANTUM;
+  if (timeline === 'fast') return interpYear(Q.EY, Q.EP, y);
+  if (timeline === 'slow') return y <= Q.GRI_T0 ? 0 : normCdf((Math.log(y - Q.GRI_T0) - Q.LN_MU) / Q.LN_SIG);
+  if (timeline === 'custom') return interpYear(Q.CY, Q.CP, y - custShift);
+  return interpYear(Q.CY, Q.CP, y);
+}
+export const quantumLgd = s => s.pFast / 100 * s.lgdFast / 100 + (1 - s.pFast / 100) * s.lgdSlow / 100;
+export const quantumRes = s => (s.frozen ? s.resFrozen : s.res) / 100;
+// Discount at decimal year t: { D, p: mean P(Q-Day before upgrade), uRem: upgrade years left (mid scenario) }
+export function quantumQd(t, timeline, edwards, lgd, res, s) {
+  const n = edwards ? 3 : 5, lo = edwards ? 1 : Math.min(s.uMin, s.uMax), hi = edwards ? 3 : Math.max(s.uMin, s.uMax);
+  const F0 = qdayCdf(timeline, t, s.custShift), startY = yearsOf(msOf(s.startDate)), clock = s.started && !edwards;
+  let sumD = 0, sumP = 0;
+  for (let k = 0; k < n; k++) {
+    const u = lo + (hi - lo) * k / (n - 1), c = clock ? startY + u : t + u;
+    let p = 0;
+    if (t < c) p = s.cond && !edwards ? (qdayCdf(timeline, c, s.custShift) - F0) / Math.max(1 - F0, 1e-9) : qdayCdf(timeline, c, s.custShift);
+    p = clamp(p, 0, 1);
+    sumD += edwards ? p : p * lgd + (1 - p) * res;
+    sumP += p;
+  }
+  const uMid = (lo + hi) / 2;
+  return { D: sumD / n, p: sumP / n, uRem: clock ? Math.max(startY + uMid - t, 0) : uMid };
+}
+export const quantumMain = (t, s) => quantumQd(t, s.timeline, s.method === 'edwards', quantumLgd(s), quantumRes(s), s);
+export const quantumFast = (t, s) => quantumQd(t, 'fast', false, 0.90, 0.15, s);   // LGD 90 %, residual 15 %
+export const quantumSlow = (t, s) => quantumQd(t, 'slow', false, 0.50, 0.05, s);   // LGD 50 %, residual 5 %
+export const quantumMult = D => Math.max(1 - D, 0.001);
+// Median Q-Day given none by t (decimal year), or null if not reached within 60 years
+export function quantumMedianQday(timeline, t, custShift = 0) {
+  const F0 = qdayCdf(timeline, t, custShift), target = F0 + 0.5 * (1 - F0);
+  if (qdayCdf(timeline, t + 60, custShift) < target) return null;
+  let lo = t, hi = t + 60;
+  for (let i = 0; i <= 40; i++) { const mid = (lo + hi) / 2; if (qdayCdf(timeline, mid, custShift) < target) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+// Everything the script's info table shows, for a date (ms) and a price
+export function quantumInfo(ms, price, s) {
+  const t = yearsOf(ms), main = quantumMain(t, s), fast = quantumFast(t, s), slow = quantumSlow(t, s);
+  const med = quantumMedianQday(s.timeline, t, s.custShift), raw = raqqrLevels(ms), m = s.on ? quantumMult(main.D) : 1;
+  const disc = raw.map(v => v * m);
+  const names = ['below Q1%', 'Q1-Q10%', 'Q10-Q25%', 'Q25-Q50%', 'Q50-Q75%', 'Q75-Q95%', 'Q95-Q99%', 'above Q99%'];
+  let k = 0; while (k < 7 && price >= disc[k]) k++;
+  return { t, ...main, fast, slow, medianQday: med, runway: med == null ? null : med - t - main.uRem,
+    next: [1, 2, 3].map(dy => quantumMain(t + dy, s).D), lgd: s.method === 'edwards' ? 1 : quantumLgd(s),
+    res: s.method === 'edwards' ? 0 : quantumRes(s), raw, disc, mult: m, position: names[k] };
+}
+
 // ── Accumulation / distribution curve ────────────────────────────────────
 // Value at each risk node = % of the cash reserve bought per day (> 0) or % of the
 // BTC held sold per day (< 0), linear between nodes — same mechanics as the SDCA app.

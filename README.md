@@ -24,7 +24,7 @@ Tout est recalculé automatiquement plusieurs fois par jour.
 | Onglet | Contenu |
 |---|---|
 | **Overview** | Jauge, zones, comparaison des trois modèles, risque composite avec mini-carte de navigation, prix coloré par le Z, Z-score, heatmap de tous les indicateurs. Zoom synchronisé sur tous les graphiques. |
-| **Quantile Rainbow** | Le modèle de prix RAQQR : bandes de 1 % à 99 % sur tout l'historique, prolongées jusqu'à fin 2030, et prix de chaque quantile aujourd'hui et en fin d'année. |
+| **Quantile Rainbow** | Le modèle de prix RAQQR : bandes de 1 % à 99 % sur tout l'historique, prolongées jusqu'à fin 2030, et prix de chaque quantile aujourd'hui et en fin d'année. Couche optionnelle « Quantum Discount » (voir plus bas). |
 | **DCA Plan** | Action du jour selon ta réserve de cash et tes BTC, courbe éditable à la souris, backtest quotidien (contre achat unique et DCA classique), optimiseur walk-forward, stratégies hebdomadaires. |
 | **Indicators** | Valeur de chaque indicateur (convention « valorisation » ou « fiche SDCA »), sélection des indicateurs du composite (recalculé dans le navigateur), matrice de corrélation, export CSV, méthode. |
 | **Cycles** | Les quatre cycles de halving superposés : multiple de prix, Z, risque SDCA et drawdown au même jour du cycle. |
@@ -104,6 +104,27 @@ La reproduction est vérifiée par les tests : 1,96 de Z et 17,3 % de risque le 
 | 23/11/2026 | 8 % | 17 % | 28 % |
 
 Le modèle SDCA lit mieux les sommets de 2021 et 2025, que le BVI sous-estime (voir [Limites](#limites)). Ses piliers on-chain, et surtout le Cost Basis P/L, ne s'affaiblissent pas d'un cycle à l'autre ; son modèle de prix, lui, a appris la forme de ces cycles après coup.
+
+## Couche « Quantum Discount » sur l'arc-en-ciel quantile
+
+L'onglet Quantile Rainbow reprend, à l'identique, le script TradingView « BTC AQM + Quantum Discount v2 » (paramètres de décembre 2026). Il décale tout l'éventail RAQQR vers le bas d'une décote D :
+
+- P_observé = (1 − D) × P_modèle ;
+- D = moyenne, sur des durées de mise à niveau et de migration u de 2 à 6 ans, de p_u × LGD + (1 − p_u) × résiduel ;
+- p_u = probabilité qu'un ordinateur quantique capable de casser les clés Bitcoin (« Q-Day ») arrive avant la fin de la migration, sachant qu'il n'est pas encore arrivé ;
+- LGD = 40 % × 90 % + 60 % × 50 % = 66 % (machine « rapide » ou « lente » en premier), résiduel 10 % (5 % si les pièces dormantes exposées sont gelées).
+
+Tous les réglages du script sont disponibles sur la page (courbes de Q-Day centrale, rapide d'Edwards, lente du sondage GRI, ou centrale décalée ; méthode d'Edwards ; chronomètre de migration ; gel des pièces) et restent dans le navigateur. Le portage est vérifié par les tests contre une réimplémentation indépendante.
+
+Lecture au 02/12/2026, réglages par défaut : décote de 17,7 % (scénario lent 9,5 %, rapide 66,6 %), Q-Day médian en janvier 2036, médiane du modèle ramenée de 130 558 $ à 107 421 $ et rail Q1 de 74 308 $ à 61 140 $. La clôture (58 913 $) est à −20,7 % sous le rail Q1 brut, la plus forte cassure en clôture de l'historique (−5,4 % au plus bas de FTX, −0,3 % en 2015, aucune au COVID) ; avec la décote, l'écart tombe à −3,6 %.
+
+Limites de cette couche :
+
+- toutes les probabilités sont des hypothèses de l'auteur du script, pas des données de marché ;
+- le résiduel impose une décote d'au moins 10 % à toutes les dates : appliquée à l'historique, elle abaisse aussi tout l'éventail passé ;
+- la décote est un décalage uniforme : elle ne change pas la forme des bandes ;
+- le modèle SDCA et son pilier prix gardent l'éventail brut, comme l'application SDCA ;
+- les « planchers de dislocation » de Cowen (FTX −7,35 %, COVID −17,4 %, 2015 −22,6 %, 2010 −34,6 %) sont des cassures intrajournalières ; en clôture, elles ont été bien plus faibles.
 
 ## Plan DCA : courbe d'accumulation / distribution
 
@@ -189,7 +210,7 @@ python3 -m http.server 8000                 # puis ouvrir http://localhost:8000
 ## Tests
 
 - `tests/test_index.py` vérifie que modifier les données futures ne change aucune valeur passée (z-score glissant, régression du power law, z-score sur fenêtre croissante), les fonctions de calcul (moyenne mobile, RSI mensuel, report des données en retard, zones), la lecture des séries de l'application SDCA, et la reproduction de son modèle (niveaux RAQQR et composite aux dates de contrôle).
-- `tests/js/core.test.js` vérifie que les calculs de la page concordent avec le pipeline Python et avec l'application SDCA (risque 17,3 %, achat de 7,68 % du cash le 23/11/2026), ainsi que les simulations, la courbe paramétrique et l'optimiseur.
+- `tests/js/core.test.js` vérifie que les calculs de la page concordent avec le pipeline Python et avec l'application SDCA (risque 17,3 %, achat de 7,68 % du cash le 23/11/2026), ainsi que les simulations, la courbe paramétrique, l'optimiseur et la couche « Quantum Discount » (comparée à une réimplémentation Python indépendante du script).
 
 Les tests Python tournent avant chaque mise à jour automatique, les tests JavaScript après la reconstruction : si l'un échoue, les données publiées ne sont pas modifiées.
 

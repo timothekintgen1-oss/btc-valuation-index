@@ -161,3 +161,11 @@ h1{font-family:var(--head);font-size:26px;font-weight:900;letter-spacing:3px;lin
 @media(max-width:1100px){.models{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}.stats .sc,.stats .sc:nth-child(n+4){grid-column:auto}.stats .sc:last-child{grid-column:span 2}.mid,.grid2,.today{grid-template-columns:1fr}.icols{grid-template-columns:1fr}}
 @media(max-width:600px){.stats{grid-template-columns:1fr 1fr;gap:8px}.stats .sc:last-child{grid-column:span 2}.sc{padding:12px 14px}.sc .big{font-size:22px!important}.stats .sc .ss{font-size:11px}body{padding:16px}.models{grid-template-columns:1fr}.header{flex-direction:column}.hdate{text-align:left}.card,.cc,.icard{padding:16px}.twocol{grid-template-columns:1fr}.action{font-size:20px}}
+
+/* quantum discount settings */
+.qset summary{cursor:pointer;font-family:var(--mono);font-size:8px;letter-spacing:2px;color:var(--text-dim);list-style:none}
+.qset summary::-webkit-details-marker{display:none}
+.qset summary::before{content:'▸ ';color:var(--cyan)}
+.qset[open] summary::before{content:'▾ '}
+.qcheck{grid-column:1/-1;color:var(--text-mid);padding:2px 0}
+#qTable td:last-child{white-space:normal}

@@ -88,6 +88,22 @@ function refreshHeader() {
 }
 
 // ── live price (Coinbase spot, every minute while the page is visible) ──
+let lastLive = null;
+function renderLive() {
+  const p = lastLive; if (!p) return;
+  const D = ctx.D, close = D.price.at(-1), ch = (p / close - 1) * 100, now = Date.now(), band = C.rainbowBand(now, p), lv = C.raqqrLevels(now);
+  const q = C.quantumSettings(store.get('quantum', {}));
+  let quantum = '';
+  if (q.on && q.applyHist) {   // position in the quantum-discounted fan (see the Quantile Rainbow tab)
+    const d = C.quantumMain(C.yearsOf(now), q).D, qb = C.rainbowBand(now, p / C.quantumMult(d));
+    quantum = `<span>With quantum discount ${(d * 100).toFixed(1)}%: <b style="font-size:10px;color:${qb.solid || '#5fb8ff'}">${qb.name}</b></span>`;
+  }
+  $('#live').innerHTML = `<span><i class="dot"></i>LIVE <b>${C.fmtUsd(p)}</b></span>`
+    + `<span class="${ch >= 0 ? 'pos' : 'neg'}">${C.fmtSigned(ch)}% vs ${D.dates.at(-1)} close</span>`
+    + `<span>Quantile band: <b style="font-size:10px;color:${band.solid || '#5fb8ff'}">${band.name}</b> · EQM risk ${C.raqqrRisk(now, p).toFixed(1)}% · median ${C.fmtUsd(lv[3])}</span>`
+    + quantum + `<span style="color:#3a4a68">composites update daily · ${new Date().toLocaleTimeString()}</span>`;
+}
+ctx.refreshLive = renderLive;
 async function live() {
   const box = $('#live');
   const tick = async () => {
@@ -96,11 +112,7 @@ async function live() {
       const r = await fetch('https://api.coinbase.com/v2/prices/BTC-USD/spot', { cache: 'no-store' });
       const p = +(await r.json()).data.amount;
       if (!(p > 0)) throw new Error('bad price');
-      const D = ctx.D, close = D.price.at(-1), ch = (p / close - 1) * 100, now = Date.now(), band = C.rainbowBand(now, p), lv = C.raqqrLevels(now);
-      box.innerHTML = `<span><i class="dot"></i>LIVE <b>${C.fmtUsd(p)}</b></span>`
-        + `<span class="${ch >= 0 ? 'pos' : 'neg'}">${C.fmtSigned(ch)}% vs ${D.dates.at(-1)} close</span>`
-        + `<span>Quantile band: <b style="font-size:10px;color:${band.solid || '#5fb8ff'}">${band.name}</b> · EQM risk ${C.raqqrRisk(now, p).toFixed(1)}% · median ${C.fmtUsd(lv[3])}</span>`
-        + `<span style="color:#3a4a68">composites update daily · ${new Date().toLocaleTimeString()}</span>`;
+      lastLive = p; renderLive();
       rainbow.live(p);
     } catch (e) {
       box.innerHTML = `<span><i class="dot off"></i>LIVE PRICE UNAVAILABLE</span><span>Daily close ${C.fmtUsd(ctx.D.price.at(-1))} (${ctx.D.dates.at(-1)})</span>`;
