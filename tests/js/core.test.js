@@ -44,10 +44,16 @@ test('RAQQR matches the SDCA app and the Python pipeline', () => {
   assert.ok(worst <= 0.011, `max diff with Python ${worst}`);
 });
 
-test('signals: SDCA risk today matches the app', () => {
+// The SDCA app revises its embedded series now and then (its on-chain composite is
+// re-ranked on the whole history), so this test must not pin dated values from it:
+// the exact reproduction of the app is checked in tests/test_index.py with fixed pillars.
+test('signals are consistent with the published models', () => {
   const S = C.buildSignals(D, C.defaultKeys(D));
-  const i = D.dates.indexOf('2026-11-23');
-  if (i >= 0) near(S.sdca.risk[i], 17.33, 0.05);
+  near(C.riskOfModelZ(-1.9607), 17.32, 0.01);           // the app's 17.3 % on 2026-11-23
+  D.models.sdca.forEach((z, i) => {
+    if (z == null) assert.equal(S.sdca.risk[i], null);
+    else { near(S.sdca.risk[i], 50 + z / 3 * 50, 1e-9, D.dates[i]); assert.ok(S.sdca.risk[i] >= 0 && S.sdca.risk[i] <= 100); }
+  });
   assert.equal(S.bvi.z, D.z);
   assert.equal(S.consensus.risk.length, D.dates.length);
 });
