@@ -28,7 +28,7 @@ function wire() {
   $('#zhint').textContent = TOUCH ? 'Pinch to zoom · drag to pan · tap a preset to jump'
     : 'Drag to zoom · Shift+drag to pan · Ctrl/pinch+scroll to zoom · double-click to reset';
   const ov = store.get('overlays', { sdca: true, causal: false, z: false });
-  for (const [id, key, ds] of [['ovSdca', 'sdca', 3], ['ovCausal', 'causal', 4], ['showZ', 'z', 2]]) {
+  for (const [id, key, ds] of [['ovSdca', 'sdca', 3], ['ovCausal', 'causal', 4], ['showZ', 'z', 2], ['ovSdcaq', 'sdcaq', 5]]) {
     const el = $('#' + id);
     el.checked = !!ov[key];
     el.addEventListener('change', () => {
@@ -108,6 +108,7 @@ function build() {
       { label: 'Z', data: Z, yAxisID: 'yz', borderColor: 'rgba(68,138,255,0.55)', borderWidth: 1, pointRadius: 0, tension: 0, hidden: !ov.z },
       { label: 'SDCA model', data: S.sdca.risk, yAxisID: 'yr', borderColor: C.SIGNALS.sdca.color, borderWidth: 1.3, pointRadius: 0, tension: 0, hidden: !ov.sdca },
       { label: 'Causal twin', data: S.causal.risk, yAxisID: 'yr', borderColor: C.SIGNALS.causal.color, borderWidth: 1.2, borderDash: [4, 3], pointRadius: 0, tension: 0, hidden: !ov.causal },
+      { label: 'SDCA + quantum', data: S.sdcaq.risk, yAxisID: 'yr', borderColor: C.SIGNALS.sdcaq.color, borderWidth: 1.2, pointRadius: 0, tension: 0, hidden: !ov.sdcaq },
     ] },
     options: { ...base,
       plugins: { legend: { display: false }, zoom: zoomOpt, tooltip: { ...TIP, filter: i => i.datasetIndex === 0, callbacks: {
@@ -116,6 +117,7 @@ function build() {
           const k = i.dataIndex, r = R[k], ch = i.chart, out = ['  BVI risk:   ' + (r == null ? 'n/a' : r.toFixed(1) + '% · ' + C.riskZone(r).label)];
           if (ch.isDatasetVisible(3) && S.sdca.risk[k] != null) out.push('  SDCA model: ' + S.sdca.risk[k].toFixed(1) + '% · ' + C.riskZone(S.sdca.risk[k]).label);
           if (ch.isDatasetVisible(4) && S.causal.risk[k] != null) out.push('  Causal:     ' + S.causal.risk[k].toFixed(1) + '%');
+          if (ch.isDatasetVisible(5) && S.sdcaq.risk[k] != null) out.push('  SDCA+Q:     ' + S.sdcaq.risk[k].toFixed(1) + '%');
           out.push('  Price:      ' + C.fmtUsd(P[k]), '  BVI Z:      ' + (Z[k] == null ? 'n/a' : Z[k].toFixed(2)));
           return out;
         },
@@ -167,14 +169,14 @@ function models(lastBvi) {
   };
   const li = k => lastValid(S[k].risk);
   $('#modelBoxes').innerHTML = box('bvi', S.bvi.risk, S.bvi.z, lastBvi) + box('sdca', S.sdca.risk, S.sdca.z, li('sdca'))
-    + box('causal', S.causal.risk, S.causal.z, li('causal')) + box('consensus', S.consensus.risk, null, li('consensus'));
+    + box('sdcaq', S.sdcaq.risk, S.sdcaq.z, li('sdcaq')) + box('causal', S.causal.risk, S.causal.z, li('causal')) + box('consensus', S.consensus.risk, null, li('consensus'));
   const cell = r => r == null ? '<td>—</td>' : `<td style="color:${C.riskColor(r)}">${r.toFixed(0)}%</td>`;
   const rows = [...KEY_DATES, [L[li('sdca')], 'Latest']].map(([d, name]) => {
     const i = L.indexOf(d);
     if (i < 0) return '';
-    return `<tr${name === 'Latest' ? ' class="hl"' : ''}><td>${name}</td><td>${d}</td><td>${C.fmtUsd(D.price[i])}</td>${cell(S.bvi.risk[i])}${cell(S.sdca.risk[i])}${cell(S.causal.risk[i])}${cell(S.consensus.risk[i])}</tr>`;
+    return `<tr${name === 'Latest' ? ' class="hl"' : ''}><td>${name}</td><td>${d}</td><td>${C.fmtUsd(D.price[i])}</td>${cell(S.bvi.risk[i])}${cell(S.sdca.risk[i])}${cell(S.sdcaq.risk[i])}${cell(S.causal.risk[i])}${cell(S.consensus.risk[i])}</tr>`;
   }).join('');
-  $('#modelTable').innerHTML = `<tr><th>Moment</th><th>Date</th><th>BTC</th><th>BVI</th><th>SDCA</th><th>Causal</th><th>Consensus</th></tr>${rows}`;
+  $('#modelTable').innerHTML = `<tr><th>Moment</th><th>Date</th><th>BTC</th><th>BVI</th><th>SDCA</th><th>SDCA+Q</th><th>Causal</th><th>Consensus</th></tr>${rows}`;
 }
 
 // ── gauge (same drawing as before) ──
@@ -251,7 +253,8 @@ function heatmap(Z) {
   const stale = (key, i) => { const a = D.asof && D.asof[key]; return a && L[i] > a ? a : null; };
   const RH = innerWidth < 600 ? 11 : 13, GAP = 6;
   const rows = [{ label: 'BVI', full: 'BVI composite Z-score', z: Z, bold: true },
-    { label: 'SDCA MODEL', full: 'SDCA model Z (±3, sign: + = expensive)', z: ctx.sig.sdca.z, bold: true, color: C.SIGNALS.sdca.color }];
+    { label: 'SDCA MODEL', full: 'SDCA model Z (±3, sign: + = expensive)', z: ctx.sig.sdca.z, bold: true, color: C.SIGNALS.sdca.color },
+    { label: 'SDCA + QUANTUM', full: 'SDCA model with the quantum-discounted price pillar (±3)', z: ctx.sig.sdcaq.z, bold: true, color: C.SIGNALS.sdcaq.color }];
   for (const c of ['fundamental', 'technical', 'sentiment']) {
     rows.push({ gap: true });
     D.indicators.filter(x => x.category === c).forEach(x => rows.push({ key: x.key, label: SHORT[x.key] || x.label,

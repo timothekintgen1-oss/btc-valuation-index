@@ -52,7 +52,7 @@
     <div class="twrap"><table class="tbl" id="modelTable"></table></div>
     <div class="note"><b>BVI</b> compares each date with the six previous years, using only past data: robust, but it under-reads the shrinking cycle tops of 2021 and 2025.
       <b>SDCA model</b> is your teacher's composite, reproduced exactly (price position in the RAQQR quantile model + cost-basis P/L + on-chain risk composite): it flags those tops, partly because its price coefficients were fitted on the whole 2010–2026 history.
-      The <b>causal twin</b> swaps that price pillar for a past-only power law, to show what survives without hindsight. <b>Consensus</b> averages BVI and SDCA.</div>
+      The <b>causal twin</b> swaps that price pillar for a past-only power law, to show what survives without hindsight. <b>SDCA + quantum</b> reads the price pillar in the quantum-discounted fan of the Quantile Rainbow tab (your settings there). <b>Consensus</b> averages BVI and SDCA.</div>
   </div>
 
   <div class="cc">
@@ -62,6 +62,7 @@
     <div class="rchips"><span class="rchip" style="color:#1de9b6;border-color:#1de9b6">0–25% BUY ZONE</span><span class="rchip" style="color:#b2ff59;border-color:#b2ff59">25–50% ACCUMULATE</span><span class="rchip" style="color:#ffc400;border-color:#ffc400">50–75% TRIM</span><span class="rchip" style="color:#ff5252;border-color:#ff5252">75–100% SELL ZONE</span>
       <label class="rchip z" style="color:#c084fc;border-color:#c084fc"><input type="checkbox" id="ovSdca">SDCA MODEL</label>
       <label class="rchip z" style="color:#f472b6;border-color:#f472b6"><input type="checkbox" id="ovCausal">CAUSAL TWIN</label>
+      <label class="rchip z" style="color:#fb923c;border-color:#fb923c"><input type="checkbox" id="ovSdcaq">SDCA + QUANTUM</label>
       <label class="rchip z" style="color:#448aff;border-color:#448aff"><input type="checkbox" id="showZ">Z LINE</label></div>
     <div style="position:relative;height:360px"><canvas id="riskChart"></canvas></div>
     <div class="nav"><canvas id="navCanvas"></canvas></div>

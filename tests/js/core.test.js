@@ -58,6 +58,29 @@ test('signals are consistent with the published models', () => {
   assert.equal(S.consensus.risk.length, D.dates.length);
 });
 
+test('SDCA + quantum: same model, price pillar in the discounted fan', () => {
+  const zero = C.quantumSettings({ res: 0, resFrozen: 0, lgdFast: 0, lgdSlow: 0 });   // D = 0 everywhere
+  const q0 = C.sdcaQuantum(D, zero);
+  D.models.sdca.forEach((z, i) => { if (z == null) assert.equal(q0[i], null); else near(q0[i], z, 0.006, D.dates[i]); });
+  const S = C.buildSignals(D, C.defaultKeys(D)), q = S.sdcaq.z;
+  // a discounted fan makes every price look at least as expensive
+  D.models.sdca.forEach((z, i) => { if (z != null) assert.ok(q[i] >= q0[i] - 1e-9, D.dates[i]); });
+  const i = D.dates.indexOf('2024-03-13');                 // inside the fan: the discount shows
+  assert.ok(q[i] - D.models.sdca[i] > 0.05, `${q[i]} vs ${D.models.sdca[i]}`);
+});
+
+test('live estimates', () => {
+  const S = C.buildSignals(D, C.defaultKeys(D)), b = C.priceBeta(S.bvi.z, D.price);
+  assert.ok(b > 1 && b < 4, 'beta ' + b);
+  const i = D.dates.length - 1, ms = C.msOf(D.dates[i]);
+  const same = C.nowcast(D, S, D.price[i], ms);
+  if (S.bvi.z[i] != null) near(same.z, S.bvi.z[i], 1e-9);
+  near(same.sdcaZ, D.models.sdca[i], 0.006);               // the live price pillar at the close = the published one
+  assert.ok(C.nowcast(D, S, D.price[i] * 1.2, ms).z > same.z);
+  assert.equal(C.cheaperThan([3, 2, 1, null, 0], 4), 75);    // the day itself counts, not as higher
+  assert.equal(C.cheaperThan([0, 1, 2], 2), 0);
+});
+
 test('curve rate and the parametric curve', () => {
   near(C.curveRate(C.CURVE_PRESETS.sdca.vals, 17.32), 7.68, 0.01);   // app: BUY 7.68 % of cash
   assert.equal(C.curveRate(C.CURVE_PRESETS.sdca.vals, 100), -10);

@@ -141,17 +141,73 @@ export function categoryZ(D, keys) {
   return out;
 }
 // Every signal the page can use, on the same index as D.dates
-export function buildSignals(D, keys) {
+// (q = quantum-discount settings of the Quantile Rainbow tab, for the SDCA + quantum signal)
+export function buildSignals(D, keys, q = QUANTUM.DEFAULTS) {
   const z = compositeZ(D, keys);
   const bvi = { z, risk: z.map(riskOfZ) };
   const sdca = { z: D.models.sdca, risk: D.models.sdca.map(riskOfModelZ) };
+  const zq = sdcaQuantum(D, q), sdcaq = { z: zq, risk: zq.map(riskOfModelZ) };
   const causal = { z: D.models.sdca_causal, risk: D.models.sdca_causal.map(riskOfModelZ) };
   const consensus = { risk: bvi.risk.map((r, i) => r != null && sdca.risk[i] != null ? (r + sdca.risk[i]) / 2 : (r ?? sdca.risk[i])) };
-  return { bvi, sdca, causal, consensus };
+  return { bvi, sdca, sdcaq, causal, consensus };
 }
+// The SDCA model with the quantum discount on its price pillar: the close is placed in
+// the discounted fan (same as P / (1 − D) in the raw fan), the cost-basis and on-chain
+// pillars are unchanged. The discount is applied on every date, whatever the tab's
+// on / "historical bars" switches: choosing this signal is choosing the discount.
+export function sdcaQuantum(D, q) {
+  const pl = D.models.pillars, s = quantumSettings(q);
+  return D.dates.map((d, i) => {
+    if (D.models.sdca[i] == null || pl.cbpl[i] == null || pl.onchain[i] == null) return null;
+    const ms = msOf(d), m = quantumMult(quantumMain(yearsOf(ms), s).D);
+    return Math.round(clamp((raqqrPosition(ms, D.price[i] / m) + pl.cbpl[i] + pl.onchain[i]) / 3, -3, 3) * 1e4) / 1e4;
+  });
+}
+
+// ── Intraday estimates from a live price ──
+// The composite moves almost one-for-one with log price: over the last year the daily
+// change of Z is explained at ~95 % by the daily log return. So between two daily
+// closes, Z_live ≈ Z_close + β·ln(P_live / P_close), with β fitted on that year.
+export function priceBeta(z, price, n = 365) {
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, k = 0;
+  for (let i = Math.max(1, z.length - n); i < z.length; i++) {
+    if (z[i] == null || z[i - 1] == null || !(price[i] > 0 && price[i - 1] > 0)) continue;
+    const x = Math.log(price[i] / price[i - 1]), y = z[i] - z[i - 1];
+    sx += x; sy += y; sxx += x * x; sxy += x * y; k++;
+  }
+  const v = sxx / k - (sx / k) ** 2;
+  return k > 30 && v > 0 ? (sxy / k - sx / k * sy / k) / v : null;
+}
+// Share of the previous `window` days (current day included) whose Z was higher, in %
+export function cheaperThan(z, i, window = 6 * 365) {
+  let n = 0, above = 0;
+  for (let j = Math.max(0, i - window + 1); j <= i; j++) if (z[j] != null) { n++; if (z[j] > z[i]) above++; }
+  return n ? above / n * 100 : null;
+}
+// Everything the header shows for a live price: BVI Z estimate, SDCA and SDCA + quantum
+// recomputed with the live price pillar (the two other pillars are daily data).
+export function nowcast(D, sig, price, ms, q = QUANTUM.DEFAULTS) {
+  const out = {}, iz = lastIdx(sig.bvi.z), beta = priceBeta(sig.bvi.z, D.price);
+  if (iz >= 0 && beta != null) {
+    out.z = sig.bvi.z[iz] + beta * Math.log(price / D.price[iz]);
+    out.risk = riskOfZ(out.z); out.beta = beta;
+  }
+  const pl = D.models.pillars, j = lastIdx(D.models.sdca);
+  if (j >= 0) {
+    const m = quantumMult(quantumMain(yearsOf(ms), quantumSettings(q)).D);
+    const z = pp => clamp((pp + pl.cbpl[j] + pl.onchain[j]) / 3, -3, 3);
+    out.sdcaZ = z(raqqrPosition(ms, price)); out.sdca = riskOfModelZ(out.sdcaZ);
+    out.sdcaqZ = z(raqqrPosition(ms, price / m)); out.sdcaq = riskOfModelZ(out.sdcaqZ);
+    out.pricePillar = raqqrPosition(ms, price);
+  }
+  return out;
+}
+const lastIdx = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return i; return -1; };
 export const SIGNALS = {
   sdca: { name: 'SDCA model', short: 'SDCA', color: '#c084fc', hindsight: true,
     about: "Your teacher's model, reproduced exactly: price position in the RAQQR quantile model + cost-basis P/L + on-chain risk composite. Its price coefficients were fitted on 2010-2026, so its backtests see the future." },
+  sdcaq: { name: 'SDCA + quantum discount', short: 'SDCA+Q', color: '#fb923c', hindsight: true,
+    about: "The SDCA model with its price pillar read in the quantum-discounted RAQQR fan (your settings in the Quantile Rainbow tab): the price must fall further below the raw quantiles to look as cheap, because the fan is lowered by the expected quantum loss D. Cost-basis and on-chain pillars unchanged. While the close is below even the discounted 1 % rail, the price pillar is pinned at its −3 floor and this signal equals the SDCA model." },
   causal: { name: 'SDCA causal twin', short: 'Causal', color: '#f472b6', hindsight: false,
     about: 'Same model with the price pillar replaced by the past-only power-law residual: an honest backtest of the idea.' },
   bvi: { name: 'BVI composite', short: 'BVI', color: '#00d4ff', hindsight: false,

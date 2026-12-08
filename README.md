@@ -54,6 +54,10 @@ Les poids sont égaux volontairement : les optimiser sur l'historique reviendrai
 
 Le « risque » du BVI est la fonction de répartition de la loi normale appliquée au z-score : un risque bas signifie un marché plutôt bon marché. C'est un risque de valorisation, pas une allocation.
 
+**Pourquoi le Z dépasse rarement −2.** Le composite est un z-score sur six ans glissants : −2 signifie déjà « parmi les 2-3 % de jours les moins chers ». Il n'y a aucun plafond technique sur le BVI : il est descendu à −2,65 en juin 2022 et à −2,60 en août 2011, mais n'a passé que 144 jours sous −2 depuis 2011, sur 5 719. Deux effets freinent les extrêmes : plusieurs indicateurs sont bornés par construction (Fear & Greed, RSI, Price Tools), et la fenêtre de six ans finit par absorber un marché baissier qui dure. Le modèle SDCA, lui, est borné à ±3, et son pilier prix est bloqué à −3 dès que le cours passe sous le rail Q1 : au-delà, il ne voit plus de combien le prix est sous le rail. L'onglet Quantile Rainbow affiche cet écart.
+
+**Estimations en direct.** Les composites utilisent les clôtures quotidiennes (la veille). Entre deux clôtures, la page estime le Z à partir du prix en direct : sur un an, 95 % des variations quotidiennes du Z s'expliquent par le rendement logarithmique du jour, d'où Z ≈ Z_clôture + β × ln(P_direct / P_clôture), avec β (≈ 2,2) ajusté sur l'année écoulée. Le risque SDCA en direct recalcule le pilier prix avec le cours en direct ; les deux autres piliers restent ceux de la dernière clôture.
+
 ## Les indicateurs
 
 | Indicateur | Catégorie | Ce qu'il mesure | Source |
@@ -123,7 +127,7 @@ Limites de cette couche :
 - toutes les probabilités sont des hypothèses de l'auteur du script, pas des données de marché ;
 - le résiduel impose une décote d'au moins 10 % à toutes les dates : appliquée à l'historique, elle abaisse aussi tout l'éventail passé ;
 - la décote est un décalage uniforme : elle ne change pas la forme des bandes ;
-- le modèle SDCA et son pilier prix gardent l'éventail brut, comme l'application SDCA ;
+- le modèle SDCA garde l'éventail brut, comme l'application SDCA. Le signal **SDCA + quantum** (sélectionnable dans le plan DCA, affiché dans l'aperçu et dans l'en-tête) lit son pilier prix dans l'éventail décoté : à prix égal, il est plus cher. Tant que la clôture reste sous le rail Q1 décoté, ce pilier est bloqué à −3 et le signal est identique au modèle SDCA ; c'est le cas en décembre 2026. Sur l'historique, il ajoute 1 à 4 points de risque aux sommets (93 % au lieu de 92 % en novembre 2021, 94 % au lieu de 90 % en octobre 2025) ;
 - les « planchers de dislocation » de Cowen (FTX −7,35 %, COVID −17,4 %, 2015 −22,6 %, 2010 −34,6 %) sont des cassures intrajournalières ; en clôture, elles ont été bien plus faibles.
 
 ## Plan DCA : courbe d'accumulation / distribution

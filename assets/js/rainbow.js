@@ -85,7 +85,7 @@ function rebuild() {
   const x = chart && chart.options.scales.x, keep = x ? [x.min, x.max] : null;
   build();
   if (keep) { chart.options.scales.x.min = keep[0]; chart.options.scales.x.max = keep[1]; chart.update('none'); }
-  ctx.refreshLive && ctx.refreshLive();
+  ctx.quantumChanged();   // the SDCA + quantum signal and the header use these settings
 }
 
 function livePoint() {
